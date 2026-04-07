@@ -26,21 +26,29 @@ const sendSingleWhatsApp = async ({ phone, notice }) => {
   // Strip quotes from FROM number in case .env has quotes
   const from = (process.env.TWILIO_WHATSAPP_FROM || '').replace(/['"]/g, '').trim();
 
-  console.log(`📱 Sending WhatsApp to ${phone} from ${from}`);
+  console.log(`📱 Attempting WhatsApp to ${phone} from ${from}...`);
 
-  await client.messages.create({
-    from: from,
-    to:   `whatsapp:${phone}`,
-    body: buildWhatsAppMessage(notice),
-  });
+  try {
+    const message = await client.messages.create({
+      from: from,
+      to:   `whatsapp:${phone}`,
+      body: buildWhatsAppMessage(notice),
+    });
+    console.log(`✅ WhatsApp SUCCESS: ${phone} | SID: ${message.sid}`);
+    return message;
+  } catch (err) {
+    console.error(`❌ WhatsApp ERROR for ${phone}:`, err.message);
+    throw err;
+  }
 };
 
 const sendBulkWhatsApp = async (recipients, notice) => {
   const results = [];
+  console.log(`💬 Starting bulk WhatsApp dispatch for ${recipients.length} recipients...`);
 
   for (const recipient of recipients) {
     if (!recipient.phone) {
-      console.log(`⚠️ No phone for ${recipient.name}`);
+      console.log(`⚠️ No phone number for ${recipient.name}, skipping.`);
       results.push({
         userId:  recipient._id,
         name:    recipient.name,
@@ -54,7 +62,6 @@ const sendBulkWhatsApp = async (recipients, notice) => {
 
     try {
       await sendSingleWhatsApp({ phone: recipient.phone, notice });
-      console.log(`✅ WhatsApp sent to ${recipient.name} (${recipient.phone})`);
       results.push({
         userId:  recipient._id,
         name:    recipient.name,
@@ -63,7 +70,6 @@ const sendBulkWhatsApp = async (recipients, notice) => {
         sentAt:  new Date(),
       });
     } catch (err) {
-      console.log(`❌ WhatsApp failed for ${recipient.name}:`, err.message);
       results.push({
         userId:  recipient._id,
         name:    recipient.name,
@@ -77,6 +83,7 @@ const sendBulkWhatsApp = async (recipients, notice) => {
     await new Promise((resolve) => setTimeout(resolve, 200));
   }
 
+  console.log(`🏁 WhatsApp dispatch finished. Success: ${results.filter(r => r.status === 'delivered').length}, Failed: ${results.filter(r => r.status === 'failed').length}`);
   return results;
 };
 

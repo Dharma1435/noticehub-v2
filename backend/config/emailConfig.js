@@ -15,4 +15,13 @@ const transporter = nodemailer.createTransport({
   },
 });
 
+// Verify connection configuration
+transporter.verify((error, success) => {
+  if (error) {
+    console.error('❌ SMTP Transporter Error:', error.message);
+  } else {
+    console.log('✅ SMTP Transporter is ready to send emails');
+  }
+});
+
 module.exports = transporter;

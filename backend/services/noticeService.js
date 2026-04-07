@@ -84,9 +84,11 @@ const dispatchNoticeChannels = async (notice) => {
     // Update notice with delivery results
     await Notice.findByIdAndUpdate(notice._id, {
       $push: { deliveryLog: { $each: deliveryLog } },
-      status: 'sent',
-      sentAt: new Date(),
     });
+
+    console.log(`🚀 Dispatch summary for "${notice.title}":`);
+    console.log(`   - Email: ${deliveryLog.filter(l => l.channel === 'email' && l.status === 'delivered').length} sent, ${deliveryLog.filter(l => l.channel === 'email' && l.status === 'failed').length} failed`);
+    console.log(`   - WhatsApp: ${deliveryLog.filter(l => l.channel === 'whatsapp' && l.status === 'delivered').length} sent, ${deliveryLog.filter(l => l.channel === 'whatsapp' && l.status === 'failed').length} failed`);
 
   } catch (err) {
     console.error(`❌ Background Dispatch Error for notice ${notice._id}:`, err.message);

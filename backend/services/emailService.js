@@ -54,17 +54,26 @@ const buildEmailTemplate = (notice) => {
 
 // ─── Send email to a single recipient ────────────────────────
 const sendSingleEmail = async ({ to, notice }) => {
-  await transporter.sendMail({
-    from: process.env.EMAIL_FROM,
-    to,
-    subject: `[NoticeHub] ${notice.title}`,
-    html: buildEmailTemplate(notice),
-  });
+  console.log(`📧 Attempting to send email to: ${to}...`);
+  try {
+    const info = await transporter.sendMail({
+      from: process.env.EMAIL_FROM,
+      to,
+      subject: `[NoticeHub] ${notice.title}`,
+      html: buildEmailTemplate(notice),
+    });
+    console.log(`✅ Email sent to ${to}: ${info.messageId}`);
+    return info;
+  } catch (err) {
+    console.error(`❌ Email failed for ${to}:`, err.message);
+    throw err;
+  }
 };
 
 // ─── Send emails in bulk (with small delay to avoid rate limits) ──
 const sendBulkEmails = async (recipients, notice) => {
   const results = [];
+  console.log(`✉️  Starting bulk email dispatch for ${recipients.length} recipients...`);
 
   for (const recipient of recipients) {
     try {
@@ -92,6 +101,7 @@ const sendBulkEmails = async (recipients, notice) => {
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
 
+  console.log(`🏁 Email dispatch finished. Success: ${results.filter(r => r.status === 'delivered').length}, Failed: ${results.filter(r => r.status === 'failed').length}`);
   return results;
 };
 
