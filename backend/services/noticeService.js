@@ -28,54 +28,69 @@ const resolveRecipients = async (targetGroups) => {
 };
 
 const dispatchNoticeChannels = async (notice) => {
-  const recipients = await resolveRecipients(notice.targetGroups);
-  const deliveryLog = [];
+  try {
+    const recipients = await resolveRecipients(notice.targetGroups);
+    const deliveryLog = [];
 
-  if (notice.channels.email) {
-    const emailRecipients = recipients.filter((u) => u.email);
-    console.log(`✉️  Email recipients: ${emailRecipients.length}`);
-    const emailResults = await emailService.sendBulkEmails(emailRecipients, notice);
-    deliveryLog.push(...emailResults.map((r) => ({
-      user: r.userId,
-      name: r.name,
-      channel: 'email',
-      status: r.status,
-      error: r.error,
-      sentAt: r.sentAt,
-    })));
-  }
+    // ─── Email Channel ───
+    if (notice.channels.email) {
+      try {
+        const emailRecipients = recipients.filter((u) => u.email);
+        const emailResults = await emailService.sendBulkEmails(emailRecipients, notice);
+        deliveryLog.push(...emailResults.map((r) => ({
+          user: r.userId,
+          name: r.name,
+          channel: 'email',
+          status: r.status,
+          error: r.error,
+          sentAt: r.sentAt,
+        })));
+      } catch (err) {
+        console.error('❌ Email dispatch failed:', err.message);
+      }
+    }
 
-  if (notice.channels.whatsapp) {
-    const waRecipients = recipients.filter((u) => u.phone);
-    console.log(`💬 WhatsApp recipients: ${waRecipients.length}`);
-    waRecipients.forEach(r => console.log(`  → ${r.name}: ${r.phone}`));
-    const waResults = await whatsappService.sendBulkWhatsApp(waRecipients, notice);
-    deliveryLog.push(...waResults.map((r) => ({
-      user: r.userId,
-      name: r.name,
-      channel: 'whatsapp',
-      status: r.status,
-      error: r.error,
-      sentAt: r.sentAt,
-    })));
-  }
+    // ─── WhatsApp Channel ───
+    if (notice.channels.whatsapp) {
+      try {
+        const waRecipients = recipients.filter((u) => u.phone);
+        const waResults = await whatsappService.sendBulkWhatsApp(waRecipients, notice);
+        deliveryLog.push(...waResults.map((r) => ({
+          user: r.userId,
+          name: r.name,
+          channel: 'whatsapp',
+          status: r.status,
+          error: r.error,
+          sentAt: r.sentAt,
+        })));
+      } catch (err) {
+        console.error('❌ WhatsApp dispatch failed:', err.message);
+      }
+    }
 
-  if (notice.channels.portal) {
-    recipients.forEach((u) => {
-      deliveryLog.push({
-        user: u._id,
-        name: u.name,
-        channel: 'portal',
-        status: 'delivered',
-        sentAt: new Date(),
+    // ─── Portal Channel ───
+    if (notice.channels.portal) {
+      recipients.forEach((u) => {
+        deliveryLog.push({
+          user: u._id,
+          name: u.name,
+          channel: 'portal',
+          status: 'delivered',
+          sentAt: new Date(),
+        });
       });
+    }
+
+    // Update notice with delivery results
+    await Notice.findByIdAndUpdate(notice._id, {
+      $push: { deliveryLog: { $each: deliveryLog } },
+      status: 'sent',
+      sentAt: new Date(),
     });
+
+  } catch (err) {
+    console.error(`❌ Background Dispatch Error for notice ${notice._id}:`, err.message);
   }
-
-  notice.deliveryLog.push(...deliveryLog);
-  await notice.save();
-
-  return deliveryLog;
 };
 
 const createNotice = async ({ title, body, category, targetGroups, channels, scheduledAt, createdBy }) => {
@@ -88,10 +103,10 @@ const createNotice = async ({ title, body, category, targetGroups, channels, sch
   });
 
   if (!isScheduled) {
-    await dispatchNoticeChannels(notice);
-    notice.status = 'sent';
-    notice.sentAt = new Date();
-    await notice.save();
+    // 🔥 DISPATCH IN BACKGROUND - DO NOT AWAIT
+    dispatchNoticeChannels(notice).catch(err => 
+      console.error('Unhandled background dispatch error:', err)
+    );
   }
 
   return notice;
